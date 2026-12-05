@@ -1,35 +1,39 @@
 import requests
 from bs4 import BeautifulSoup
-# 1. create a session
-session=requests.Session()
 
-# 2. GET https://quotes.toscrape.com/login using that session (add a timeout)
-response=session.get("https://quotes.toscrape.com/login", timeout=5)
+LOGIN_URL = "https://quotes.toscrape.com/login"
+TIMEOUT = 10
 
-# 3. print the status code
-print(response.status_code)
 
-# 4. print the session's cookies
-print(session.cookies.get_dict())
+def login(username, password):
+    session = requests.Session()
 
-soup=BeautifulSoup(response.text, 'html.parser')
-tag= soup.find('input', {'name': 'csrf_token'})
-print(tag['value'])
-token=tag['value']
-print(token)
+    # GET: receive session cookie and CSRF token
+    response = session.get(LOGIN_URL, timeout=TIMEOUT)
+    response.raise_for_status()
 
-payload = {
-    "csrf_token": token, 
-    "username": "test",
-    "password": "test",
-}
-result = session.post("https://quotes.toscrape.com/login", data=payload, timeout=10)
+    soup = BeautifulSoup(response.text, "html.parser")
+    tag = soup.find("input", {"name": "csrf_token"})
+    if tag is None:
+        raise RuntimeError("CSRF token not found on login page")
 
-print(result.status_code)
-print(result.history)
-print(result.url)
-print("Logout" in result.text)
-if "Logout" in result.text:
+    payload = {
+        "csrf_token": tag["value"],
+        "username": username,
+        "password": password,
+    }
+
+    # POST: send the form using the same session
+    result = session.post(LOGIN_URL, data=payload, timeout=TIMEOUT)
+    result.raise_for_status()
+
+    # a 200 alone does not prove login
+    if "Logout" not in result.text:
+        raise RuntimeError("Login failed: Logout marker not found")
+
+    return session
+
+
+if __name__ == "__main__":
+    login("test", "test")
     print("Login successful")
-else:
-    raise RuntimeError("Login failed: Logout marker not found")
